@@ -105,7 +105,7 @@ A few sections exist so the new session does not waste its first steps:
 - **Run this first** picks the most recent single-line verification-ish command
   (`npm test`, `cargo test`, `tsc`, …) and removes it from "Recent commands" so it is not
   listed twice. Multi-line scripts are skipped — they cannot be re-run as one command.
-- **Attachments** lists image/file names with media type and size. Contents are never copied.
+- **Attachments** lists image/file names with media type and size. Contents are never copied. For a message with one attachment, you can include an explicit line such as `Attachment path: assets/sketch.png`. Inherit carries it as a user-provided, unverified workspace path. If no unambiguous path was recorded, save the original from the source session and add its path in the editable handoff preview or **Next step**. The plugin never searches for a matching filename.
 - On chained inheritance (A→B→C) the task statement is taken from the previous handoff, so the
   original task survives instead of being replaced by "the first instruction after inheriting".
 
