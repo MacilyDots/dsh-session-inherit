@@ -773,3 +773,54 @@ test('assessQuality 对正常工程会话判为 ok', () => {
 })
 
 
+
+function sourceAttachment(seq, pathLine, ...ids) {
+  return {
+    type: 'user/message', seq, time: seq,
+    data: { source: { kind: 'user' }, content: [
+      { type: 'text', text: pathLine },
+      ...ids.map((attachmentId) => ({
+        type: 'image',
+        attachment: { name: 'same.png', bytes: 1024, mediaType: 'image/png', attachmentId, data: 'MOCK_IMAGE_BYTES' },
+      })),
+    ] },
+  }
+}
+
+test('同名同大小但不同 ID 的图片保留各自显式路径；不暴露 ID 或图片内容', () => {
+  const anchors = collectAnchors([
+    sourceAttachment(1, '附件路径：`art\\第一张 图.png`', 'private-fixture-1'),
+    sourceAttachment(2, 'Attachment path: another/same.png', 'private-fixture-2'),
+    sourceAttachment(3, '再看第一张', 'private-fixture-1'),
+  ])
+  assert.equal(anchors.attachments.length, 2)
+  assert.deepEqual(anchors.attachments.map(a => a.projectPath).sort(), ['another/same.png', 'art/第一张 图.png'])
+  assert.doesNotMatch(JSON.stringify(anchors.attachments), /private-fixture|MOCK_IMAGE_BYTES/)
+  const doc = composeInheritDoc({ sessionId: 'fixture' }, anchors)
+  assert.match(doc, /用户提供的项目路径（未核验）：`art\/第一张 图\.png`/)
+})
+
+test('没有证据、多个附件、路径冲突或不安全路径时不认领原图', () => {
+  const variants = [
+    [sourceAttachment(1, '请看图', 'x'), sourceAttachment(2, 'Attachment path: a/same.png')],
+    [sourceAttachment(1, 'Attachment path: a/same.png', 'x', 'y')],
+    [sourceAttachment(1, 'Attachment path: a/same.png', 'x'), sourceAttachment(2, '附件路径: b/same.png', 'x')],
+    ...['../other.png', 'a/../other.png', '/tmp/same.png', 'X:\\outside\\same.png', '\\\\server\\same.png', 'https://example.com/same.png'].map(
+      path => [sourceAttachment(1, 'Attachment path: '+path, 'x')],
+    ),
+    [sourceAttachment(1, 'Attachment path: a.png\nAttachment path: b.png', 'x')],
+  ]
+  for (const events of variants) {
+    const anchors = collectAnchors(events)
+    assert.ok(anchors.attachments.length > 0)
+    assert.ok(anchors.attachments.every(item => item.projectPath === undefined))
+    const doc = composeInheritDoc({ sessionId: 'fixture' }, anchors, { lang: 'en' })
+    assert.match(doc, /no usable path recorded/)
+  }
+})
+
+test('老日志不带附件 ID，同名同大小也不合并', () => {
+  const anchors = collectAnchors([sourceAttachment(1, '看图', undefined), sourceAttachment(2, '换一张图', undefined)])
+  assert.equal(anchors.attachments.length, 2)
+  assert.ok(anchors.attachments.every(item => item.projectPath === undefined))
+})

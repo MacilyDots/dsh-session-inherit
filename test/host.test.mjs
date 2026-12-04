@@ -1305,3 +1305,27 @@ test('allowRequest 只放行 loopback，远程必须开 allowRemote 且带 token
 
 
 
+
+test('附件定位经过 preview → commit 后首条提示仍只有交接文本', async () => {
+  const events = [...sampleEvents(), {
+    type: 'user/message', seq: 50, time: 1_700_000_050_000,
+    data: { source: { kind: 'user' }, content: [
+      { type: 'text', text: '附件路径：assets/part.png' },
+      { type: 'image', attachment: { attachmentId: 'fixture-not-for-export', name: 'part.png', bytes: 100, mediaType: 'image/png', data: 'RAW_IMAGE_MUST_NOT_MOVE' } },
+    ] },
+  }]
+  const prompts = []
+  const { routes } = bootstrap({
+    sessionQuery: makeSessionQuery(events),
+    agents: { async create(options) { return { agent: { session: { id: options.sessionId, append() {} } } } } },
+    sessionController: { async prompt(request) { prompts.push(request); return { accepted: true } } },
+  })
+  const preview = await call(routes.get(PREVIEW), 'POST', { sessionId: SESSION_ID })
+  assert.equal(preview.status, 200)
+  assert.match(preview.json.doc, /用户提供的项目路径（未核验）：`assets\/part\.png`/)
+  assert.doesNotMatch(JSON.stringify(preview.json), /fixture-not-for-export|RAW_IMAGE_MUST_NOT_MOVE/)
+  const commit = await call(routes.get(COMMIT), 'POST', { sessionId: SESSION_ID, doc: preview.json.doc, start: true })
+  assert.equal(commit.status, 200)
+  assert.equal(prompts.length, 1)
+  assert.deepEqual(prompts[0].content, [{ type: 'text', text: preview.json.doc }])
+})
